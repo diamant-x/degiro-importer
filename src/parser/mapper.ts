@@ -6,14 +6,14 @@ import type { ActivityImport, ActivityType } from '../types';
 type RowKind =
   | 'BUY'
   | 'SELL'
-  | 'TRADE_FEE'   // Transactiekosten — merged into the parent trade's fee field
-  | 'TAX'         // Transactiebelasting / Dividendbelasting — separate TAX activity
+  | 'TRADE_FEE'   // Broker transaction fee merged into the parent trade
+  | 'TAX'         // Transaction or withholding tax as a separate activity
   | 'DEPOSIT'
   | 'WITHDRAWAL'
   | 'DIVIDEND'
   | 'INTEREST'
   | 'FEE'         // Standalone fees (service fee, connectivity fee, VAT)
-  | 'FX'          // Valuta Debitering/Creditering — used only to extract FX rate
+  | 'FX'          // Currency conversion row used only to extract the FX rate
   | 'SKIP';
 
 const MONEY_MARKET_ISIN = 'LU1959429272'; // Morgan Stanley EUR Liquidity Fund
@@ -201,7 +201,7 @@ function processOrderGroup(rows: DeGiroRow[]): ActivityImport[] {
   const tradeRows = rows.filter(r => { const k = classify(r); return k === 'BUY' || k === 'SELL'; });
   const feeRows   = rows.filter(r => classify(r) === 'TRADE_FEE');
   // Only include tax rows where money actually left (negative amount).
-  // Positive Transactiebelasting rows are intra-day reversals that net to zero.
+  // Positive transaction-tax rows are reversals that net to zero.
   const taxRows   = rows.filter(r => classify(r) === 'TAX' && (r.mutatieAmount ?? 0) < 0);
   const fxRows    = rows.filter(r => classify(r) === 'FX');
 
@@ -234,7 +234,7 @@ function processOrderGroup(rows: DeGiroRow[]): ActivityImport[] {
   let totalFee = feeRows.reduce((s, r) => s + Math.abs(r.mutatieAmount ?? 0), 0);
 
   if (currency !== 'EUR' && feeRows.some(r => r.mutatieCurrency === 'EUR')) {
-    // Find the FX rate: Valuta Creditering carries the rate as "USD per EUR"
+    // The currency-conversion credit row carries the rate as "USD per EUR".
     const fxRow = fxRows.find(r => r.fx !== null && r.fx > 0);
     if (fxRow?.fx) {
       totalFee = totalFee * fxRow.fx; // convert EUR fee → trade currency
@@ -366,8 +366,8 @@ function processStandaloneRow(row: DeGiroRow): ActivityImport | null {
  * Rules applied:
  * - Rows belonging to the same Order Id are aggregated into one activity
  *   (partial fills are summed; weighted-average price is used)
- * - DEGIRO Transactiekosten rows are merged into the parent trade's fee field
- * - Transactiebelasting (French FTT) becomes a separate TAX activity
+ * - Localized transaction-fee rows are merged into the parent trade's fee field
+ * - Transaction taxes become separate TAX activities
  * - Cash sweep rows, money market fund rows, ISIN renames, and FX conversion
  *   rows are silently discarded
  */
