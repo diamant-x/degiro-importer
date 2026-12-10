@@ -1,16 +1,83 @@
 /**
  * DeGiro CSV parser.
  *
- * The exported "Account statement" CSV has 12 actual columns despite only 10
- * named headers — both "Mutatie" and "Saldo" secretly span a currency column
- * followed by an unlabelled amount column:
- *
- *   Datum | Tijd | Valutadatum | Product | ISIN | Omschrijving | FX
- *     | Mutatie (ccy) | Mutatie (amt) | Saldo (ccy) | Saldo (amt) | Order Id
+ * The exported account statement has 12 actual columns despite only 10 named
+ * headers — both the change and balance amounts have a currency column before
+ * the amount column.
  *
  * Numbers use European locale: comma as decimal separator, period as thousands.
  * Dates are DD-MM-YYYY.
  */
+
+export type DeGiroLanguage = 'en' | 'es' | 'nl';
+
+type HeaderField =
+  | 'date'
+  | 'time'
+  | 'valueDate'
+  | 'product'
+  | 'isin'
+  | 'description'
+  | 'fx'
+  | 'change'
+  | 'balance'
+  | 'orderId';
+
+const LANGUAGE_HEADER_LABELS: Record<DeGiroLanguage, Partial<Record<HeaderField, string>>> = {
+  en: {
+    date: 'date',
+    time: 'time',
+    valueDate: 'value date',
+    description: 'description',
+    change: 'change',
+    balance: 'balance',
+    orderId: 'order id',
+  },
+  es: {
+    date: 'fecha',
+    time: 'hora',
+    valueDate: 'fecha valor',
+    description: 'descripcion',
+    change: 'variacion',
+    balance: 'saldo',
+    orderId: 'id orden',
+  },
+  nl: {
+    date: 'datum',
+    time: 'tijd',
+    valueDate: 'valutadatum',
+    description: 'omschrijving',
+    change: 'mutatie',
+    balance: 'saldo',
+    orderId: 'order id',
+  },
+};
+
+const HEADER_ALIASES: Record<HeaderField, string[]> = {
+  date: ['date', 'datum', 'fecha'],
+  time: ['time', 'tijd', 'hora'],
+  valueDate: ['value date', 'valutadatum', 'fecha valor'],
+  product: ['product', 'producto'],
+  isin: ['isin'],
+  description: ['description', 'omschrijving', 'descripcion'],
+  fx: ['fx', 'tipo'],
+  change: ['change', 'mutatie', 'variacion'],
+  balance: ['balance', 'saldo'],
+  orderId: ['order id', 'id orden'],
+};
+
+const FALLBACK_COLUMN_INDEX: Record<HeaderField, number> = {
+  date: 0,
+  time: 1,
+  valueDate: 2,
+  product: 3,
+  isin: 4,
+  description: 5,
+  fx: 6,
+  change: 7,
+  balance: 9,
+  orderId: 11,
+};
 
 export interface DeGiroRow {
   date: string;            // DD-MM-YYYY as-is; convert with toIsoDate()
@@ -31,61 +98,116 @@ export interface DeGiroRow {
 function parseAmount(s: string): number | null {
   const trimmed = s.trim();
   if (!trimmed) return null;
-  // Remove thousands separators (period), replace decimal comma with dot
   const cleaned = trimmed.replace(/\./g, '').replace(',', '.');
   const n = parseFloat(cleaned);
   return isNaN(n) ? null : n;
 }
 
-/** Split a CSV line that may contain quoted fields with embedded commas. */
-function splitLine(line: string): string[] {
-  const result: string[] = [];
+function normalizeHeader(header: string): string {
+  return header
+    .replace(/^\uFEFF/, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+/** Detect the header locale; unknown headers use the English format by default. */
+export function detectCsvLanguage(headers: string[]): DeGiroLanguage {
+  const normalized = headers.map(normalizeHeader);
+  if (normalized.includes('datum') || normalized.includes('tijd')) return 'nl';
+  if (normalized.includes('fecha') || normalized.includes('hora')) return 'es';
+  return 'en';
+}
+
+function findColumnIndex(
+  headers: string[],
+  language: DeGiroLanguage,
+  field: HeaderField,
+): number {
+  const preferred = LANGUAGE_HEADER_LABELS[language][field];
+  const preferredIndex = preferred
+    ? headers.findIndex(header => normalizeHeader(header) === preferred)
+    : -1;
+  if (preferredIndex >= 0) return preferredIndex;
+
+  const aliases = new Set(HEADER_ALIASES[field]);
+  const index = headers.findIndex(header => aliases.has(normalizeHeader(header)));
+  return index < 0 ? FALLBACK_COLUMN_INDEX[field] : index;
+}
+
+function parseRecords(content: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
   let field = '';
   let inQuotes = false;
 
-  for (const ch of line) {
+  for (let i = 0; i < content.length; i++) {
+    const ch = content[i];
+
     if (ch === '"') {
-      inQuotes = !inQuotes;
+      if (inQuotes && content[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
     } else if (ch === ',' && !inQuotes) {
-      result.push(field);
+      record.push(field);
       field = '';
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      record.push(field);
+      if (record.some(value => value.trim())) records.push(record);
+      record = [];
+      field = '';
+      if (ch === '\r' && content[i + 1] === '\n') i++;
     } else {
       field += ch;
     }
   }
-  result.push(field);
-  return result;
+
+  record.push(field);
+  if (record.some(value => value.trim())) records.push(record);
+  return records;
 }
 
 /** Parse the full CSV file content into structured rows. */
 export function parseCsv(content: string): DeGiroRow[] {
-  const lines = content
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .split('\n')
-    .filter(l => l.trim());
-
+  const records = parseRecords(content);
+  const headers = records[0] ?? [];
+  const language = detectCsvLanguage(headers);
+  const columnIndex = (field: HeaderField) => findColumnIndex(headers, language, field);
+  const columns = {
+    date: columnIndex('date'),
+    time: columnIndex('time'),
+    valueDate: columnIndex('valueDate'),
+    product: columnIndex('product'),
+    isin: columnIndex('isin'),
+    description: columnIndex('description'),
+    fx: columnIndex('fx'),
+    change: columnIndex('change'),
+    balance: columnIndex('balance'),
+    orderId: columnIndex('orderId'),
+  };
   const rows: DeGiroRow[] = [];
 
-  // Line 0 is the header — skip it
-  for (let i = 1; i < lines.length; i++) {
-    const f = splitLine(lines[i]);
-    if (f.length < 11) continue;
-    if (!f[0].trim()) continue; // blank date = trailing empty line
+  for (const fields of records.slice(1)) {
+    const get = (index: number) => (fields[index] ?? '').trim();
+    if (fields.length <= columns.balance + 1 || !get(columns.date)) continue;
 
     rows.push({
-      date: f[0].trim(),
-      time: f[1].trim(),
-      valueDate: f[2].trim(),
-      product: f[3].trim(),
-      isin: f[4].trim(),
-      description: f[5].trim(),
-      fx: parseAmount(f[6]),
-      mutatieCurrency: f[7].trim(),
-      mutatieAmount: parseAmount(f[8]),
-      saldoCurrency: f[9].trim(),
-      saldoAmount: parseAmount(f[10]),
-      orderId: (f[11] ?? '').trim(),
+      date: get(columns.date),
+      time: get(columns.time),
+      valueDate: get(columns.valueDate),
+      product: get(columns.product),
+      isin: get(columns.isin),
+      description: get(columns.description),
+      fx: parseAmount(get(columns.fx)),
+      mutatieCurrency: get(columns.change),
+      mutatieAmount: parseAmount(get(columns.change + 1)),
+      saldoCurrency: get(columns.balance),
+      saldoAmount: parseAmount(get(columns.balance + 1)),
+      orderId: get(columns.orderId),
     });
   }
 

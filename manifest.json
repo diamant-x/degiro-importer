@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "sdkVersion": "3.9.0",
   "minWealthfolioVersion": "3.6.2",
-  "description": "Import account statements from DeGiro broker. Supports buys, sells, dividends, deposits, withdrawals, fees and taxes.",
+  "description": "Import Dutch, Spanish, and English DeGiro account statements, including trades, income, fees, and taxes.",
   "author": "shuisman",
   "main": "addon.js",
   "repository": "https://github.com/shuisman/degiro-importer",

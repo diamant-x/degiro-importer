@@ -8,7 +8,9 @@ statement CSV into Wealthfolio activities.
 ## Features
 
 - Imports **buys, sells, dividends, deposits, withdrawals, fees, and taxes**
-- Handles DeGiro's Dutch-locale CSV format (European numbers, `DD-MM-YYYY` dates)
+- Supports Dutch, Spanish, and English DeGiro CSV headers and transaction descriptions
+- Uses English as the fallback header format; descriptions are recognized independently
+- Handles European-formatted numbers and `DD-MM-YYYY` dates
 - Aggregates **partial fills** by Order ID with weighted-average price
 - Merges broker **transaction fees** into the parent trade
 - Skips noise: cash sweeps, money market fund ticks, ISIN renames
@@ -55,19 +57,22 @@ Requires **Wealthfolio 3.6.2 or newer**. Use release 1.0.x for older versions.
 
 ## Supported transaction types
 
-| DeGiro description | Wealthfolio type |
-|---|---|
-| `Koop N @ P CCY` | BUY |
-| `Verkoop N @ P CCY` | SELL |
-| `Transactiekosten` | fee on parent trade |
-| `Transactiebelasting` (negative only) | TAX |
-| `Dividendbelasting` | TAX |
-| `flatex Storting` / `iDEAL storting` / `Storting` | DEPOSIT |
-| `Processed Flatex Withdrawal` (negative) | WITHDRAWAL |
-| `Dividend` | DIVIDEND |
-| `Flatex Interest` | INTEREST |
-| `Service-fee` / `Aansluitingskosten` / `B.T.W` | FEE |
-| Cash Sweep / Overboeking / WIJZIGING ISIN | skipped |
+| Wealthfolio type | Dutch description | Spanish description | English description |
+|---|---|---|---|
+| BUY | `Koop N ... @ P CCY` | `Compra N ... @ P CCY` | `Buy N ... @ P CCY` |
+| SELL | `Verkoop N ... @ P CCY` | `Venta N ... @ P CCY` | `Sell N ... @ P CCY` |
+| Trade fee | `Transactiekosten` | `Costes de transacción` | `Transaction costs` |
+| TAX | `Transactiebelasting` / `Dividendbelasting` | `Impuesto sobre transacciones` / `Retención de dividendos` | `Transaction tax` / `Withholding tax` |
+| DEPOSIT | `Storting` | `Ingreso` / `Depósito` | `Deposit` / `Income` |
+| WITHDRAWAL | `Processed Flatex Withdrawal` / `Terugstorting` | `Retirada` | `Withdrawal` |
+| DIVIDEND | `Dividend` | `Dividendo` | `Dividend` |
+| INTEREST | `Flatex Interest` | `Interés` | `Flatex Interest` |
+| FEE | `Aansluitingskosten` / `Service-fee` / `B.T.W` | `Comisión de conectividad` / `Comisión de servicio` / `IVA` | `Market connectivity fee` / `Service fee` / `VAT` |
+| Skipped | `Cash Sweep` / `Overboeking` / `WIJZIGING ISIN` | `Cash Sweep` / transferencias internas / cambios de ISIN | `Cash Sweep` / internal cash transfers / ISIN changes |
+
+Headers identify Dutch and Spanish formats; English is the default for other
+headers. Transaction descriptions are matched independently, so statements
+with English headers and Spanish descriptions are supported.
 
 ---
 
@@ -77,6 +82,7 @@ Requires **Wealthfolio 3.6.2 or newer**. Use release 1.0.x for older versions.
 npm install
 npm run build      # type-check + bundle → dist/addon.js
 npm run bundle     # build + zip → degiro-importer.zip
+npm test           # parser regression tests using synthetic data
 ```
 
 To smoke-test the parser without Wealthfolio:

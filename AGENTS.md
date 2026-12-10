@@ -111,13 +111,14 @@ Settings → Addons → Install from file.
    `processOrderGroup()` if it has an Order Id).
 3. **Smoke-test** — run `npx tsx test-parse.mts Account.csv` and verify the
    new type appears in the summary counts.
-4. **Document** — add the Dutch description and Wealthfolio type to the table
-   in `README.md`.
+4. **Document** — add the localized descriptions and Wealthfolio type to the
+   tables in `README.md` and this file.
 
 ### Fixing a CSV parsing edge case
 
-The DeGiro CSV has 12 columns but only 10 named headers. See the comment block
-at the top of `src/parser/csv.ts`. `Mutatie` and `Saldo` each hide a currency
+The DeGiro CSV has 12 columns but only 10 named headers. Header labels are
+recognized in Dutch, Spanish, and English, with English as the fallback.
+`Mutatie` / `Variación` / `Change` and `Saldo` / `Balance` each hide a currency
 column. Numbers use European locale (`,` decimal, `.` thousands). Dates are
 `DD-MM-YYYY`.
 
@@ -156,32 +157,31 @@ addon sandbox for unknown reasons.
 
 | Quirk | Detail |
 |---|---|
-| Hidden columns | 12 actual columns, 10 named — `Mutatie` and `Saldo` each have an unlabelled currency column |
+| Hidden columns | 12 actual columns, 10 named — localized Change/Mutatie/Variación and Balance/Saldo headings each have an unlabelled currency column |
 | Numbers | European locale: `.` thousands, `,` decimal |
 | Dates | `DD-MM-YYYY` |
 | Partial fills | Grouped by Order Id — aggregate quantity, weighted-average price |
-| Fees | `Transactiekosten` rows share an Order Id with their trade; merged into `fee` |
-| FTT | `Transactiebelasting` reversed same-day — only import negative amounts |
+| Fees | Localized transaction-fee rows share an Order Id with their trade; merged into `fee` |
+| FTT | Transaction tax reversals may be positive — only import negative amounts |
 | Money market | `LU1959429272` (Morgan Stanley EUR Liquidity) — always skipped |
-| ISIN renames | `WIJZIGING ISIN` rows — always skipped |
+| ISIN renames | Localized ISIN-change rows — always skipped |
 
 ---
 
 ## Transaction Type Mapping
 
-| Dutch description | Wealthfolio type |
-|---|---|
-| `Koop N @ P CCY` | `BUY` |
-| `Verkoop N @ P CCY` | `SELL` |
-| `Transactiekosten` | fee field of parent trade |
-| `Transactiebelasting` (negative) | `TAX` |
-| `Dividendbelasting` | `TAX` |
-| `flatex Storting` / `iDEAL storting` | `DEPOSIT` |
-| `Processed Flatex Withdrawal` (negative) | `WITHDRAWAL` |
-| `Dividend` | `DIVIDEND` |
-| `Flatex Interest` | `INTEREST` |
-| `Service-fee` / `Aansluitingskosten` / `B.T.W` | `FEE` |
-| Cash Sweep / Overboeking / WIJZIGING ISIN | skipped |
+| Wealthfolio type | Dutch | Spanish | English |
+|---|---|---|---|
+| `BUY` | `Koop` | `Compra` | `Buy` |
+| `SELL` | `Verkoop` | `Venta` | `Sell` |
+| Trade fee | `Transactiekosten` | `Costes de transacción` | `Transaction costs` |
+| `TAX` | `Transactiebelasting` / `Dividendbelasting` | `Impuesto sobre transacciones` / `Retención de dividendos` | `Transaction tax` / `Withholding tax` |
+| `DEPOSIT` | `Storting` | `Ingreso` / `Depósito` | `Deposit` / `Income` |
+| `WITHDRAWAL` | `Processed Flatex Withdrawal` / `Terugstorting` | `Retirada` | `Withdrawal` |
+| `DIVIDEND` | `Dividend` | `Dividendo` | `Dividend` |
+| `INTEREST` | `Flatex Interest` | `Interés` | `Flatex Interest` |
+| `FEE` | `Aansluitingskosten` / `Service-fee` / `B.T.W` | `Comisión de conectividad` / `Comisión de servicio` / `IVA` | `Market connectivity fee` / `Service fee` / `VAT` |
+| Skipped | Cash Sweep / Overboeking / ISIN changes | Cash Sweep / internal transfers / ISIN changes | Cash Sweep / internal transfers / ISIN changes |
 
 ---
 
