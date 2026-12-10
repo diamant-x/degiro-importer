@@ -33,14 +33,15 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Package
-        run: |
-          cp manifest.json README.md dist/
-          cd dist && zip -r ../degiro-importer.zip . -x '*.map'
+      - name: Prepare addon files
+        run: cp manifest.json README.md dist/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: degiro-importer
-          path: degiro-importer.zip
+          name: degiro-importer-addon
+          path: |
+            dist/addon.js
+            dist/manifest.json
+            dist/README.md
           if-no-files-found: error
           retention-days: 14
