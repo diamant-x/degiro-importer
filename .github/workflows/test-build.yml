@@ -1,0 +1,47 @@
+name: Build test addon
+
+on:
+  push:
+    branches:
+      - feat/multilingual-csv-support
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Prepare addon files
+        run: cp manifest.json README.md dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: degiro-importer-addon
+          path: |
+            dist/addon.js
+            dist/manifest.json
+            dist/README.md
+          if-no-files-found: error
+          retention-days: 14

@@ -19,6 +19,7 @@
   "homepage": "https://github.com/shuisman/degiro-importer#readme",
   "scripts": {
     "dev": "vite build --watch",
+    "test": "node --import tsx --test tests/*.test.ts",
     "build": "tsc --noEmit && vite build",
     "bundle": "npm run build && node bundle.mjs"
   },

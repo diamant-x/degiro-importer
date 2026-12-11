@@ -6,21 +6,28 @@ import type { ActivityImport, ActivityType } from '../types';
 type RowKind =
   | 'BUY'
   | 'SELL'
-  | 'TRADE_FEE'   // Transactiekosten — merged into the parent trade's fee field
-  | 'TAX'         // Transactiebelasting / Dividendbelasting — separate TAX activity
+  | 'TRADE_FEE'   // Broker transaction fee merged into the parent trade
+  | 'TAX'         // Transaction or withholding tax as a separate activity
   | 'DEPOSIT'
   | 'WITHDRAWAL'
   | 'DIVIDEND'
   | 'INTEREST'
   | 'FEE'         // Standalone fees (service fee, connectivity fee, VAT)
-  | 'FX'          // Valuta Debitering/Creditering — used only to extract FX rate
+  | 'FX'          // Currency conversion row used only to extract the FX rate
   | 'SKIP';
 
 const MONEY_MARKET_ISIN = 'LU1959429272'; // Morgan Stanley EUR Liquidity Fund
 const FLATEX_ISIN = 'NLFLATEXACNT';       // Flatex Euro Bank Account
 
+function normalizeDescription(description: string): string {
+  return description
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 function classify(row: DeGiroRow): RowKind {
-  const d = row.description.toLowerCase();
+  const d = normalizeDescription(row.description);
   const amount = row.mutatieAmount ?? 0;
 
   // ── Always skip ────────────────────────────────────────────────────────────
@@ -30,10 +37,15 @@ function classify(row: DeGiroRow): RowKind {
   // Flatex bank account representation inside DeGiro
   if (row.isin === FLATEX_ISIN) return 'SKIP';
 
-  // Internal cash sweep between DeGiro trading balance and flatex bank account
-  if (d.includes('cash sweep transfer')) return 'SKIP';
-  // Both sides of the cash sweep
-  if (d.includes('overboeking')) return 'SKIP';
+  // Internal cash transfers between DeGiro and the flatex bank account
+  if (
+    d.includes('cash sweep transfer')
+    || d.includes('overboeking')
+    || d.includes('transferir desde su cuenta de efectivo')
+    || d.includes('transferir a su cuenta de efectivo')
+    || d.includes('transfer from your cash account')
+    || d.includes('transfer to your cash account')
+  ) return 'SKIP';
 
   // flatex terugstorting is always the negative reversal side of a withdrawal
   // pair — the actual withdrawal is recorded separately as "Processed Flatex Withdrawal"
@@ -43,62 +55,84 @@ function classify(row: DeGiroRow): RowKind {
   // that cancels a previously initiated withdrawal; skip it
   if (d.includes('processed flatex withdrawal') && amount > 0) return 'SKIP';
 
-  // iDEAL reservation is a temporary hold that pairs with the final deposit
-  if (d.startsWith('reservation')) return 'SKIP';
+  // Reservations are temporary holds that pair with a completed deposit
+  if (d.startsWith('reservation') || d.startsWith('reserva')) return 'SKIP';
 
-  // ISIN renames (WIJZIGING ISIN) generate paired buy+sell that net to zero
-  if (d.includes('wijziging isin')) return 'SKIP';
+  // ISIN renames generate paired buy+sell rows that net to zero
+  if (d.includes('wijziging isin') || d.includes('cambio de isin') || d.includes('isin change')) return 'SKIP';
 
   // ── FX conversion rows (needed only for USD trade/dividend FX rate) ────────
 
-  if (d.startsWith('valuta debitering') || d.startsWith('valuta creditering')) return 'FX';
+  if (
+    d.startsWith('valuta debitering')
+    || d.startsWith('valuta creditering')
+    || d.includes('cambio de divisa')
+    || d.includes('currency exchange')
+  ) return 'FX';
 
   // ── Trades ────────────────────────────────────────────────────────────────
 
-  // "Koop 14 @ 119,285 EUR"  /  "Koop 13 @ 428 USD"
-  if (/^koop\s+[\d,]+\s+@/i.test(row.description)) return 'BUY';
-  // "Verkoop 84 @ 122 EUR"
-  if (/^verkoop\s+[\d,]+\s+@/i.test(row.description)) return 'SELL';
+  if (/^(koop|compra|buy|purchase)\b/.test(d) && parseTradeDescription(row.description)) return 'BUY';
+  if (/^(verkoop|venta|sell|sale)\b/.test(d) && parseTradeDescription(row.description)) return 'SELL';
 
   // ── Fees ──────────────────────────────────────────────────────────────────
 
-  // Per-trade broker fee — always has an Order Id, gets merged into trade
-  if (d.includes('transactiekosten')) return 'TRADE_FEE';
+  // Per-trade broker fees are merged into their parent trade
+  if (
+    d.includes('transactiekosten')
+    || d.includes('coste de transaccion')
+    || d.includes('costes de transaccion')
+    || d.includes('transaction cost')
+    || d.includes('transaction fee')
+    || d.includes('trading fee')
+    || d.includes('transaction and/or external fee')
+    || d.includes('transaction and/or external cost')
+    || d.includes('comision de transaccion')
+  ) return 'TRADE_FEE';
 
   // ── Taxes ─────────────────────────────────────────────────────────────────
 
-  // French Financial Transaction Tax, charged and sometimes reversed same day
-  if (d.includes('transactiebelasting')) return 'TAX';
-  // Dividend withholding tax
-  if (d.includes('dividendbelasting')) return 'TAX';
+  if (
+    d.includes('transactiebelasting')
+    || d.includes('transaction tax')
+    || d.includes('impuesto de transaccion')
+    || d.includes('impuesto sobre transaccion')
+  ) return 'TAX';
+  if (
+    d.includes('dividendbelasting')
+    || d.includes('dividend tax')
+    || d.includes('withholding tax')
+    || d.includes('retencion de dividendos')
+    || d.includes('impuesto sobre dividendos')
+  ) return 'TAX';
 
   // ── Deposits ─────────────────────────────────────────────────────────────
 
-  // "flatex Storting", "iDEAL storting", bare "Storting", "iDEAL Deposit"
-  // Guard against "terugstorting" (refund/withdrawal) matching "storting"
-  if (d.includes('storting') && !d.includes('terugstorting')) return 'DEPOSIT';
-  if (d.includes('deposit')) return 'DEPOSIT';
+  if ((d.includes('storting') && !d.includes('terugstorting')) || d.includes('deposit')) return 'DEPOSIT';
+  if (d === 'ingreso' || d.startsWith('deposito') || d === 'income') return 'DEPOSIT';
 
   // ── Withdrawals ───────────────────────────────────────────────────────────
 
-  // Negative Processed Flatex Withdrawal = actual money leaving the account
   if (d.includes('processed flatex withdrawal') && amount < 0) return 'WITHDRAWAL';
-  // Bare "Terugstorting" (not prefixed with flatex) = direct withdrawal/refund
   if (d.includes('terugstorting') && !d.includes('flatex') && amount < 0) return 'WITHDRAWAL';
+  if ((d.includes('withdrawal') || d.includes('retirada') || d.includes('retiro')) && amount < 0) return 'WITHDRAWAL';
 
   // ── Income ────────────────────────────────────────────────────────────────
 
-  if (d === 'dividend' || d.startsWith('dividend')) return 'DIVIDEND';
+  if (d === 'dividend' || d.startsWith('dividend') || d.startsWith('dividendo')) return 'DIVIDEND';
 
-  // "Flatex Interest Income" (0.00 when rate is zero) and "Flatex Interest"
-  // (can be negative when the account is charged)
-  if (d.includes('flatex interest')) return 'INTEREST';
+  if (d.includes('flatex interest') || d.includes('flatex interes') || d.startsWith('interes')) return 'INTEREST';
 
   // ── Standalone fees ───────────────────────────────────────────────────────
 
-  if (d.includes('aansluitingskosten')) return 'FEE'; // annual exchange connectivity fee
-  if (d.includes('service-fee') || d.includes('service fee')) return 'FEE';
-  if (d.includes('b.t.w')) return 'FEE'; // VAT on the monthly service fee
+  if (
+    d.includes('aansluitingskosten')
+    || d.includes('market connectivity fee')
+    || d.includes('market connectivity commission')
+    || d.includes('comision de conectividad')
+  ) return 'FEE';
+  if (d.includes('service-fee') || d.includes('service fee') || d.includes('comision de servicio')) return 'FEE';
+  if (d.includes('b.t.w') || /\b(vat|iva)\b/.test(d)) return 'FEE';
 
   return 'SKIP';
 }
@@ -113,14 +147,17 @@ interface TradeInfo {
 
 /**
  * Extract quantity, price and currency from a trade description.
- * Handles: "Koop 14 @ 119,285 EUR"  "Verkoop 84 @ 122 EUR"  "Koop 13 @ 428 USD"
+ * The product name may appear between the quantity and unit price.
  */
 function parseTradeDescription(desc: string): TradeInfo | null {
-  const m = desc.match(/(?:koop|verkoop)\s+([\d,]+)\s+@\s+([\d,]+)\s+(\w+)/i);
+  const m = desc.match(/^(?:koop|compra|buy|purchase|verkoop|venta|sell|sale)\s+([\d.,]+)\s+.*?@\s*([\d.,]+)\s+([a-z]{3})\b/i);
   if (!m) return null;
+  const quantity = parseFloat(m[1].replace(/\./g, '').replace(',', '.'));
+  const price = parseFloat(m[2].replace(/\./g, '').replace(',', '.'));
+  if (!Number.isFinite(quantity) || !Number.isFinite(price)) return null;
   return {
-    quantity: parseFloat(m[1].replace(',', '.')),
-    price: parseFloat(m[2].replace(',', '.')),
+    quantity,
+    price,
     currency: m[3].toUpperCase(),
   };
 }
@@ -164,7 +201,7 @@ function processOrderGroup(rows: DeGiroRow[]): ActivityImport[] {
   const tradeRows = rows.filter(r => { const k = classify(r); return k === 'BUY' || k === 'SELL'; });
   const feeRows   = rows.filter(r => classify(r) === 'TRADE_FEE');
   // Only include tax rows where money actually left (negative amount).
-  // Positive Transactiebelasting rows are intra-day reversals that net to zero.
+  // Positive transaction-tax rows are reversals that net to zero.
   const taxRows   = rows.filter(r => classify(r) === 'TAX' && (r.mutatieAmount ?? 0) < 0);
   const fxRows    = rows.filter(r => classify(r) === 'FX');
 
@@ -197,7 +234,7 @@ function processOrderGroup(rows: DeGiroRow[]): ActivityImport[] {
   let totalFee = feeRows.reduce((s, r) => s + Math.abs(r.mutatieAmount ?? 0), 0);
 
   if (currency !== 'EUR' && feeRows.some(r => r.mutatieCurrency === 'EUR')) {
-    // Find the FX rate: Valuta Creditering carries the rate as "USD per EUR"
+    // The currency-conversion credit row carries the rate as "USD per EUR".
     const fxRow = fxRows.find(r => r.fx !== null && r.fx > 0);
     if (fxRow?.fx) {
       totalFee = totalFee * fxRow.fx; // convert EUR fee → trade currency
@@ -329,8 +366,8 @@ function processStandaloneRow(row: DeGiroRow): ActivityImport | null {
  * Rules applied:
  * - Rows belonging to the same Order Id are aggregated into one activity
  *   (partial fills are summed; weighted-average price is used)
- * - DEGIRO Transactiekosten rows are merged into the parent trade's fee field
- * - Transactiebelasting (French FTT) becomes a separate TAX activity
+ * - Localized transaction-fee rows are merged into the parent trade's fee field
+ * - Transaction taxes become separate TAX activities
  * - Cash sweep rows, money market fund rows, ISIN renames, and FX conversion
  *   rows are silently discarded
  */
