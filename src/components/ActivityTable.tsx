@@ -68,8 +68,8 @@ export default function ActivityTable({ activities, onChange }: Props) {
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm">
+      <div className="min-w-0 overflow-x-auto overscroll-x-contain rounded-lg border border-border touch-pan-x">
+        <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="bg-muted/50 text-muted-foreground text-xs uppercase tracking-wide">
               <th className="px-3 py-2 text-left whitespace-nowrap">Date</th>

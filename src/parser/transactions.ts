@@ -174,7 +174,7 @@ function makeTrade(rows: DeGiroTransaction[]): ActivityImport {
     activityType,
     unitPrice: round3(amountEur / quantity),
     currency: first.valueEurCurrency,
-    quoteCcy: first.localCurrency,
+    quoteCcy: first.valueEurCurrency,
     fee: round2(feeEur),
     amount: round2(amountEur),
     isValid: !!symbol,

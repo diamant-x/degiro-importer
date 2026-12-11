@@ -65,7 +65,7 @@ test('parses English and Spanish Transactions exports with EUR fee values', () =
   }
 });
 
-test('maps trades in EUR while preserving the original quote currency and euro fees', () => {
+test('maps trades and asset quotes consistently in EUR with EUR-valued amounts and fees', () => {
   const [activity] = mapTransactionsToActivities(
     parseTransactionsCsv(transactionsCsv('en', [transactionRow()])),
   );
@@ -73,11 +73,32 @@ test('maps trades in EUR while preserving the original quote currency and euro f
   assert.equal(activity.activityType, 'BUY');
   assert.equal(activity.quantity, 2);
   assert.equal(activity.currency, 'EUR');
-  assert.equal(activity.quoteCcy, 'USD');
+  assert.equal(activity.quoteCcy, 'EUR');
   assert.equal(activity.unitPrice, 76.325);
   assert.equal(activity.amount, 152.65);
   assert.equal(activity.fee, 3.25);
-  assert.equal(extractUniqueSymbols([activity])[0].currency, 'USD');
+  assert.equal(extractUniqueSymbols([activity])[0].currency, 'EUR');
+});
+
+test('keeps the activity and asset currency consistent across local-currency venues', () => {
+  const rows = parseTransactionsCsv(transactionsCsv('en', [
+    transactionRow({ localCurrency: 'USD', localValue: '-166,00', valueEur: '-152,65' }),
+    transactionRow({
+      quantity: '-2',
+      localCurrency: 'EUR',
+      localValue: '152,65',
+      valueEur: '152,65',
+      autoFxFee: '0,00',
+      transactionFees: '0,00',
+      totalEur: '152,65',
+      orderId: 'other-venue',
+    }),
+  ]));
+  const activities = mapTransactionsToActivities(rows);
+
+  assert.equal(activities.length, 2);
+  assert.deepEqual(activities.map(activity => activity.currency), ['EUR', 'EUR']);
+  assert.deepEqual(activities.map(activity => activity.quoteCcy), ['EUR', 'EUR']);
 });
 
 test('aggregates partial fills, ignores non-tradeable product rows, and uses account-only activities', () => {

@@ -319,7 +319,7 @@ export default function ImporterPage({ api }: Props) {
   const invalidCount = activities.filter(a => !a.isValid).length;
 
   return (
-    <div className="p-6 flex flex-col gap-4 h-full">
+    <div className="p-6 flex flex-col gap-4 h-full min-w-0">
       {/* ── Header bar ── */}
       <div className="flex flex-wrap items-center gap-3">
         <div>
@@ -392,7 +392,7 @@ export default function ImporterPage({ api }: Props) {
       {error && <ErrorBanner message={error} />}
 
       {/* ── Table ── */}
-      <div className="flex-1 overflow-auto">
+      <div className="flex-1 min-w-0 overflow-auto">
         <ActivityTable activities={activities} onChange={setActivities} />
       </div>
 
