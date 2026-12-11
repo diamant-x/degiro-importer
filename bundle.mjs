@@ -11,8 +11,11 @@ JSON.parse(manifest);
 
 copyFileSync('manifest.json', 'dist/manifest.json');
 
-// Simple zip using PowerShell on Windows
-execSync(
-  'powershell -Command "Compress-Archive -Path dist\\* -DestinationPath degiro-importer.zip -Force"',
-);
+if (process.platform === 'win32') {
+  execSync(
+    'powershell -Command "Compress-Archive -Path dist\\* -DestinationPath degiro-importer.zip -Force"',
+  );
+} else {
+  execSync('zip -r -q -FS ../degiro-importer.zip .', { cwd: 'dist' });
+}
 console.log('Created degiro-importer.zip');

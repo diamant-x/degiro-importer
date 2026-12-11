@@ -95,7 +95,7 @@ export interface DeGiroRow {
 }
 
 /** Parse a European-formatted number string ("1.234,56" → 1234.56). */
-function parseAmount(s: string): number | null {
+export function parseEuropeanAmount(s: string): number | null {
   const trimmed = s.trim();
   if (!trimmed) return null;
   const cleaned = trimmed.replace(/\./g, '').replace(',', '.');
@@ -136,7 +136,7 @@ function findColumnIndex(
   return index < 0 ? FALLBACK_COLUMN_INDEX[field] : index;
 }
 
-function parseRecords(content: string): string[][] {
+export function parseCsvRecords(content: string): string[][] {
   const records: string[][] = [];
   let record: string[] = [];
   let field = '';
@@ -173,7 +173,7 @@ function parseRecords(content: string): string[][] {
 
 /** Parse the full CSV file content into structured rows. */
 export function parseCsv(content: string): DeGiroRow[] {
-  const records = parseRecords(content);
+  const records = parseCsvRecords(content);
   const headers = records[0] ?? [];
   const language = detectCsvLanguage(headers);
   const columnIndex = (field: HeaderField) => findColumnIndex(headers, language, field);
@@ -202,11 +202,11 @@ export function parseCsv(content: string): DeGiroRow[] {
       product: get(columns.product),
       isin: get(columns.isin),
       description: get(columns.description),
-      fx: parseAmount(get(columns.fx)),
+      fx: parseEuropeanAmount(get(columns.fx)),
       mutatieCurrency: get(columns.change),
-      mutatieAmount: parseAmount(get(columns.change + 1)),
+      mutatieAmount: parseEuropeanAmount(get(columns.change + 1)),
       saldoCurrency: get(columns.balance),
-      saldoAmount: parseAmount(get(columns.balance + 1)),
+      saldoAmount: parseEuropeanAmount(get(columns.balance + 1)),
       orderId: get(columns.orderId),
     });
   }
