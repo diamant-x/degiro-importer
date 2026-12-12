@@ -19,7 +19,7 @@ export function extractUniqueSymbols(activities: ActivityImport[]): SymbolEntry[
       seen.set(a.symbol, {
         isin: a.symbol,
         name: a.symbolName ?? a.symbol,
-        currency: a.currency ?? 'EUR',
+        currency: a.quoteCcy ?? a.currency ?? 'EUR',
       });
     }
   }

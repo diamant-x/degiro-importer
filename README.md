@@ -1,7 +1,7 @@
 # DeGiro Importer for Wealthfolio
 
-A [Wealthfolio](https://wealthfolio.app) addon that imports your DeGiro account
-statement CSV into Wealthfolio activities.
+A [Wealthfolio](https://wealthfolio.app) addon that combines DeGiro Transactions
+history and Account statement CSV exports into Wealthfolio activities.
 
 ---
 
@@ -9,6 +9,8 @@ statement CSV into Wealthfolio activities.
 
 - Imports **buys, sells, dividends, deposits, withdrawals, fees, and taxes**
 - Supports Dutch, Spanish, and English DeGiro CSV headers and transaction descriptions
+- Uses Transactions history as the source for trades and EUR fees; adds standalone
+  activities found only in the Account statement
 - Uses English as the fallback header format; descriptions are recognized independently
 - Handles European-formatted numbers and `DD-MM-YYYY` dates
 - Aggregates **partial fills** by Order ID with weighted-average price
@@ -37,13 +39,13 @@ Requires **Wealthfolio 3.6.2 or newer**. Use release 1.0.x for older versions.
 **Export from DeGiro**
 
 1. Log in to DeGiro.
-2. Go to **Inbox → Account statement**.
-3. Select your date range and click **Download** (CSV format).
+2. Export the **Transactions** history and **Account statement** as CSV files
+   for the same date range.
 
 **Import into Wealthfolio**
 
 1. Open the **DeGiro Importer** addon from the Wealthfolio sidebar.
-2. Upload the CSV file.
+2. Upload both CSV files: Transactions history and Account statement.
 3. On the **Map symbols** step, review the auto-suggested ticker for each ISIN.
    - A single unambiguous match is confirmed automatically.
    - Multiple matches show a suggestion chip — click **✓** to accept or **✕**

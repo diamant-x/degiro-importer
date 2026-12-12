@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import type { ActivityImport, ActivityCreate, Account, HostAPI, ImportActivitiesSummary } from '../types';
 import { parseCsv } from '../parser/csv';
-import { mapToActivities } from '../parser/mapper';
+import { combineActivities, parseTransactionsCsv } from '../parser/transactions';
 import { extractUniqueSymbols, applyMappings } from '../parser/symbols';
 import FileUpload from './FileUpload';
 import ActivityTable from './ActivityTable';
@@ -25,6 +25,8 @@ export default function ImporterPage({ api }: Props) {
   const [activities, setActivities]     = useState<ActivityImport[]>([]);   // post-mapping
   const [accounts, setAccounts]         = useState<Account[]>([]);
   const [accountId, setAccountId]       = useState('');
+  const [accountFile, setAccountFile]   = useState<{ content: string; name: string } | null>(null);
+  const [transactionsFile, setTransactionsFile] = useState<{ content: string; name: string } | null>(null);
   const [clearFirst, setClearFirst]     = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearConfirmInput, setClearConfirmInput] = useState('');
@@ -33,15 +35,17 @@ export default function ImporterPage({ api }: Props) {
 
   // ── Step 1: file uploaded → go to symbol mapping ───────────────────────────
 
-  const handleFile = useCallback(async (content: string) => {
+  const handleFiles = useCallback(async () => {
+    if (!accountFile || !transactionsFile) return;
     setError(null);
     try {
-      const rows = parseCsv(content);
-      const acts = mapToActivities(rows);
+      const accountRows = parseCsv(accountFile.content);
+      const transactionRows = parseTransactionsCsv(transactionsFile.content);
+      const acts = combineActivities(transactionRows, accountRows);
       const accs = await api.accounts.getAll();
 
       if (acts.length === 0) {
-        setError('No importable activities found in this file. Make sure you export the Account statement (not Transactions) from DeGiro.');
+        setError('No importable activities found. Check that you selected both DeGiro CSV exports.');
         return;
       }
 
@@ -50,9 +54,9 @@ export default function ImporterPage({ api }: Props) {
       setAccountId(accs[0]?.id ?? '');
       setStage('mapping');
     } catch (e) {
-      setError(`Could not parse the file: ${e instanceof Error ? e.message : String(e)}`);
+      setError(`Could not parse the selected files: ${e instanceof Error ? e.message : String(e)}`);
     }
-  }, [api]);
+  }, [accountFile, transactionsFile, api]);
 
   // ── Step 2: symbol mappings confirmed → apply and go to review ─────────────
 
@@ -92,7 +96,7 @@ export default function ImporterPage({ api }: Props) {
           // quoteCcy is required for all activities — even cash ones (no symbol)
           asset: isCash
             ? { quoteCcy: a.currency }
-            : { symbol: a.symbol as string, quoteCcy: a.currency },
+            : { symbol: a.symbol as string, quoteCcy: a.quoteCcy ?? a.currency },
         };
       });
 
@@ -160,6 +164,8 @@ export default function ImporterPage({ api }: Props) {
     setActivities([]);
     setAccounts([]);
     setAccountId('');
+    setAccountFile(null);
+    setTransactionsFile(null);
     setClearFirst(false);
     setResult(null);
     setError(null);
@@ -179,17 +185,17 @@ export default function ImporterPage({ api }: Props) {
           <div className="mx-auto flex max-w-3xl flex-col gap-6">
             <p className="text-muted-foreground">
               Bring your DeGiro history into Wealthfolio. This addon reads DeGiro's{' '}
-              <strong className="text-foreground">Account statement</strong> export and turns it
-              into Wealthfolio activities: buys, sells, dividends, deposits, withdrawals, fees and
-              taxes. Nothing is saved until you have reviewed the result.
+              <strong className="text-foreground">Transactions</strong> export for trades and the{' '}
+              <strong className="text-foreground">Account statement</strong> for deposits, withdrawals,
+              fees and other account activity. Nothing is saved until you have reviewed the result.
             </p>
 
             <Card>
               <CardHeader>
-                <CardTitle>Your first step</CardTitle>
+                <CardTitle>Select both exports</CardTitle>
                 <CardDescription>
-                  In DeGiro: Inbox → Account statement → select a date range → Download as CSV.
-                  The Transactions export will not work.
+                  Choose the Transactions history and matching Account statement CSV exports from
+                  DeGiro. Both are read locally in the addon.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -199,7 +205,27 @@ export default function ImporterPage({ api }: Props) {
                     <AlertDescription>{error}</AlertDescription>
                   </Alert>
                 )}
-                <FileUpload onFile={handleFile} />
+                <div className="grid gap-4 md:grid-cols-2">
+                  <FileUpload
+                    title="Transactions history"
+                    description="Drop the Transactions CSV here or click to browse"
+                    fileName={transactionsFile?.name ?? null}
+                    onFile={(content, name) => setTransactionsFile({ content, name })}
+                  />
+                  <FileUpload
+                    title="Account statement"
+                    description="Drop the Account CSV here or click to browse"
+                    fileName={accountFile?.name ?? null}
+                    onFile={(content, name) => setAccountFile({ content, name })}
+                  />
+                </div>
+                <button
+                  onClick={handleFiles}
+                  disabled={!transactionsFile || !accountFile}
+                  className="mt-4 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+                >
+                  Continue
+                </button>
               </CardContent>
             </Card>
 
@@ -293,7 +319,7 @@ export default function ImporterPage({ api }: Props) {
   const invalidCount = activities.filter(a => !a.isValid).length;
 
   return (
-    <div className="p-6 flex flex-col gap-4 h-full">
+    <div className="p-6 flex flex-col gap-4 h-full min-w-0">
       {/* ── Header bar ── */}
       <div className="flex flex-wrap items-center gap-3">
         <div>
@@ -366,7 +392,7 @@ export default function ImporterPage({ api }: Props) {
       {error && <ErrorBanner message={error} />}
 
       {/* ── Table ── */}
-      <div className="flex-1 overflow-auto">
+      <div className="flex-1 min-w-0 overflow-auto">
         <ActivityTable activities={activities} onChange={setActivities} />
       </div>
 
@@ -420,7 +446,7 @@ export default function ImporterPage({ api }: Props) {
 const REPO_URL = 'https://github.com/shuisman/degiro-importer';
 
 const IMPORT_STEPS: [string, string][] = [
-  ['Upload', 'Drop your Account statement CSV. It is parsed inside Wealthfolio.'],
+  ['Upload', 'Select your Transactions and Account statement CSVs. They are parsed inside Wealthfolio.'],
   ['Map symbols', 'Confirm the ticker for each ISIN. Your choices are remembered per account.'],
   ['Review', 'Check or edit the parsed activities and choose the destination account.'],
   ['Import', 'Activities are created in Wealthfolio. Duplicates are detected and skipped.'],

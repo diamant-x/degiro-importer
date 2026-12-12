@@ -2,10 +2,13 @@ import React, { useRef, useState } from 'react';
 import { Icons } from '@wealthfolio/ui';
 
 interface Props {
-  onFile: (content: string) => void;
+  title: string;
+  description: string;
+  fileName: string | null;
+  onFile: (content: string, fileName: string) => void;
 }
 
-export default function FileUpload({ onFile }: Props) {
+export default function FileUpload({ title, description, fileName, onFile }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -17,8 +20,13 @@ export default function FileUpload({ onFile }: Props) {
     }
     const reader = new FileReader();
     reader.onload = e => {
+      const content = e.target?.result;
+      if (typeof content !== 'string') {
+        setError('Could not read the file.');
+        return;
+      }
       setError(null);
-      onFile(e.target?.result as string);
+      onFile(content, file.name);
     };
     reader.onerror = () => setError('Could not read the file.');
     // DeGiro exports UTF-8; fall back gracefully for older exports
@@ -63,8 +71,9 @@ export default function FileUpload({ onFile }: Props) {
       />
 
       <Icons.Upload className="text-muted-foreground mx-auto mb-4 h-10 w-10" aria-hidden />
-      <p className="font-semibold text-lg">Drop your DeGiro CSV here</p>
-      <p className="text-sm text-muted-foreground mt-1">or click to browse</p>
+      <p className="font-semibold text-lg">{title}</p>
+      <p className="text-sm text-muted-foreground mt-1">{description}</p>
+      {fileName && <p className="text-xs text-primary mt-2">Selected: {fileName}</p>}
 
       {error && (
         <p className="text-destructive text-sm mt-4 font-medium">{error}</p>

@@ -88,7 +88,7 @@ export default function SymbolMappingStep({
   const suggestCount = Object.keys(suggestions).length;
 
   return (
-    <div className="p-6 flex flex-col gap-4 h-full">
+    <div className="p-6 flex flex-col gap-4 h-full min-w-0">
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center gap-3">
         <div>
@@ -145,9 +145,9 @@ export default function SymbolMappingStep({
       </p>
 
       {/* ── Table ── */}
-      <div className="flex-1 overflow-auto">
-        <div className="rounded-lg border border-border overflow-hidden">
-          <table className="w-full text-sm">
+      <div className="flex-1 min-w-0 overflow-auto">
+        <div className="min-w-0 overflow-x-auto overscroll-x-contain rounded-lg border border-border touch-pan-x">
+          <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="bg-muted/50 text-muted-foreground text-xs uppercase tracking-wide">
                 <th className="px-3 py-2 text-left whitespace-nowrap">ISIN</th>
