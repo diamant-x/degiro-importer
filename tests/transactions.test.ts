@@ -26,6 +26,7 @@ function transactionRow({
   price = '83,0000',
   localCurrency = 'USD',
   localValue = '-166,00',
+  valueEurCurrency = 'EUR',
   valueEur = '-152,65',
   exchangeRate = '1,0874',
   autoFxFee = '-1,25',
@@ -35,7 +36,7 @@ function transactionRow({
 }: Partial<Record<string, string>> = {}): string {
   return csvLine([
     date, time, product, isin, 'SYN', 'SYNX', quantity, price,
-    localCurrency, localValue, 'EUR', valueEur, exchangeRate,
+    localCurrency, localValue, valueEurCurrency, valueEur, exchangeRate,
     autoFxFee, transactionFees, totalEur, orderId,
   ]);
 }
@@ -59,30 +60,36 @@ test('parses English and Spanish Transactions exports with EUR fee values', () =
     assert.equal(row.quantity, 2);
     assert.equal(row.localCurrency, 'USD');
     assert.equal(row.localValue, -166);
+    assert.equal(row.valueEurCurrency, 'EUR');
     assert.equal(row.valueEur, -152.65);
     assert.equal(row.autoFxFeeEur, 1.25);
     assert.equal(row.transactionFeesEur, 2);
   }
 });
 
-test('maps trades and asset quotes consistently in EUR with EUR-valued amounts and fees', () => {
+test('maps EUR-valued trades to EUR activities while preserving their local quote currency', () => {
   const [activity] = mapTransactionsToActivities(
-    parseTransactionsCsv(transactionsCsv('en', [transactionRow()])),
+    parseTransactionsCsv(transactionsCsv('en', [transactionRow({ valueEurCurrency: 'USD' })])),
   );
 
   assert.equal(activity.activityType, 'BUY');
   assert.equal(activity.quantity, 2);
   assert.equal(activity.currency, 'EUR');
-  assert.equal(activity.quoteCcy, 'EUR');
+  assert.equal(activity.quoteCcy, 'USD');
   assert.equal(activity.unitPrice, 76.325);
   assert.equal(activity.amount, 152.65);
   assert.equal(activity.fee, 3.25);
-  assert.equal(extractUniqueSymbols([activity])[0].currency, 'EUR');
+  assert.equal(extractUniqueSymbols([activity])[0].currency, 'USD');
 });
 
 test('keeps the activity and asset currency consistent across local-currency venues', () => {
   const rows = parseTransactionsCsv(transactionsCsv('en', [
-    transactionRow({ localCurrency: 'USD', localValue: '-166,00', valueEur: '-152,65' }),
+    transactionRow({
+      localCurrency: 'USD',
+      localValue: '-166,00',
+      valueEurCurrency: 'USD',
+      valueEur: '-152,65',
+    }),
     transactionRow({
       quantity: '-2',
       localCurrency: 'EUR',
@@ -98,7 +105,7 @@ test('keeps the activity and asset currency consistent across local-currency ven
 
   assert.equal(activities.length, 2);
   assert.deepEqual(activities.map(activity => activity.currency), ['EUR', 'EUR']);
-  assert.deepEqual(activities.map(activity => activity.quoteCcy), ['EUR', 'EUR']);
+  assert.deepEqual(activities.map(activity => activity.quoteCcy), ['USD', 'EUR']);
 });
 
 test('aggregates partial fills, ignores non-tradeable product rows, and uses account-only activities', () => {

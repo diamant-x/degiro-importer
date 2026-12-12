@@ -113,11 +113,9 @@ export function parseTransactionsCsv(content: string): DeGiroTransaction[] {
     }
 
     const localValueColumn = columns.localValue;
-    const valueEurColumn = columns.valueEur;
     const localCurrency = fields[localValueColumn - 1]?.trim() ?? '';
-    const valueEurCurrency = fields[valueEurColumn - 1]?.trim() ?? '';
-    if (!localCurrency || !valueEurCurrency) {
-      throw new Error(`Missing currency in Transactions CSV row ${index + 2}`);
+    if (!localCurrency) {
+      throw new Error(`Missing local currency in Transactions CSV row ${index + 2}`);
     }
 
     rows.push({
@@ -131,7 +129,7 @@ export function parseTransactionsCsv(content: string): DeGiroTransaction[] {
       price,
       localCurrency,
       localValue,
-      valueEurCurrency,
+      valueEurCurrency: 'EUR',
       valueEur,
       exchangeRate: parseEuropeanAmount(get(fields, 'exchangeRate')),
       autoFxFeeEur: Math.abs(parseEuropeanAmount(get(fields, 'autoFxFee')) ?? 0),
@@ -174,7 +172,7 @@ function makeTrade(rows: DeGiroTransaction[]): ActivityImport {
     activityType,
     unitPrice: round3(amountEur / quantity),
     currency: first.valueEurCurrency,
-    quoteCcy: first.valueEurCurrency,
+    quoteCcy: first.localCurrency,
     fee: round2(feeEur),
     amount: round2(amountEur),
     isValid: !!symbol,
