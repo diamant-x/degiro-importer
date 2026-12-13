@@ -395,9 +395,22 @@ export function mapToActivities(rows: DeGiroRow[]): ActivityImport[] {
     result.push(...processOrderGroup(group));
   }
 
+  const seenWithdrawals = new Set<string>();
   for (const row of standalone) {
     const activity = processStandaloneRow(row);
-    if (activity) result.push(activity);
+    if (!activity) continue;
+
+    if (activity.activityType === 'WITHDRAWAL') {
+      const key = [
+        row.date,
+        row.mutatieCurrency || 'EUR',
+        round2(Math.abs(row.mutatieAmount ?? 0)),
+      ].join('|');
+      if (seenWithdrawals.has(key)) continue;
+      seenWithdrawals.add(key);
+    }
+
+    result.push(activity);
   }
 
   // Sort chronologically so the review table is easy to scan

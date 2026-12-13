@@ -17,10 +17,16 @@ function csvLine(fields: string[]): string {
   return fields.map(csvField).join(',');
 }
 
-function csvRow(description: string, changeAmount: string, orderId: string): string {
+function csvRow(
+  description: string,
+  changeAmount: string,
+  orderId: string,
+  date = '10-12-2026',
+  time = '09:30',
+): string {
   return csvLine([
-    '10-12-2026',
-    '09:30',
+    date,
+    time,
     '10-12-2026',
     'Demo, Inc.',
     '',
@@ -102,6 +108,22 @@ test('maps localized standalone taxes and income and skips reversals and interna
   assert.equal(activities.filter(activity => activity.activityType === 'INTEREST').length, 1);
   assert.equal(activities.filter(activity => activity.activityType === 'WITHDRAWAL').length, 1);
   assert.equal(activities.length, 4);
+});
+
+test('keeps only the first matching withdrawal and ignores positive reversals', () => {
+  const csv = makeCsv('en', [
+    csvRow('Processed Flatex Withdrawal', '500,00', ''),
+    csvRow('flatex Withdrawal', '-500,00', '', '10-12-2026', '09:30'),
+    csvRow('Processed Flatex Withdrawal', '-500,00', '', '10-12-2026', '14:10'),
+    csvRow('Processed Flatex Withdrawal', '-600,00', '', '10-12-2026', '15:00'),
+    csvRow('Processed Flatex Withdrawal', '-500,00', '', '11-12-2026', '09:30'),
+  ]);
+  const activities = mapToActivities(parseCsv(csv));
+  const withdrawals = activities.filter(activity => activity.activityType === 'WITHDRAWAL');
+
+  assert.equal(withdrawals.length, 3);
+  assert.deepEqual(withdrawals.map(activity => activity.amount), [500, 600, 500]);
+  assert.equal(withdrawals[0].comment, 'flatex Withdrawal Demo, Inc.');
 });
 
 test('maps English trade descriptions and parses quoted multiline fields', () => {
