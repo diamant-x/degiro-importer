@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@wealthfolio/ui';
 import type { Account, HostAPI, SymbolSearchResult } from '../types';
 import type { SymbolEntry } from '../parser/symbols';
 
@@ -199,9 +200,10 @@ function RowEditor({ entry, confirmedTicker, suggestion, api, onTicker, onSugges
   const [searching, setSearching] = useState(false);
   const [open, setOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const focusedRef = useRef(false);
   const autoSearched = useRef(false);
   const isInitiallyMapped = useRef(isValidTicker(confirmedTicker) && confirmedTicker !== entry.isin);
+
+  useEffect(() => () => clearTimeout(debounceRef.current), []);
 
   // Sync input when confirmed ticker changes externally (e.g. "Accept all")
   useEffect(() => {
@@ -242,8 +244,6 @@ function RowEditor({ entry, confirmedTicker, suggestion, api, onTicker, onSugges
             const best = currencyMatches[0] ?? trimmed[0];
             onSuggest(best);
           }
-        } else if (!isAuto && focusedRef.current) {
-          setOpen(true);
         }
       })
       .catch(() => setSearching(false));
@@ -257,30 +257,27 @@ function RowEditor({ entry, confirmedTicker, suggestion, api, onTicker, onSugges
       debounceRef.current = setTimeout(() => runSearch(val, false), 400);
     } else {
       setResults([]);
-      setOpen(false);
+    }
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
+    setOpen(nextOpen);
+    if (nextOpen) {
+      if (results.length === 0 && !searching) {
+        runSearch(inputVal.trim() || entry.isin, false);
+      }
+    } else {
+      clearTimeout(debounceRef.current);
+      onTicker(inputVal.trim());
     }
   }
 
   function handleSelect(r: SymbolSearchResult) {
+    clearTimeout(debounceRef.current);
     setInputVal(r.symbol);
     onTicker(r.symbol);
     onSuggest(null); // dismiss any pending suggestion
     setOpen(false);
-  }
-
-  function handleFocus() {
-    focusedRef.current = true;
-    if (results.length > 0) {
-      setOpen(true);
-    } else if (!searching) {
-      runSearch(inputVal.trim() || entry.isin, false);
-    }
-  }
-
-  function handleBlur() {
-    focusedRef.current = false;
-    setTimeout(() => setOpen(false), 150);
-    onTicker(inputVal.trim());
   }
 
   function acceptSuggestion() {
@@ -306,37 +303,53 @@ function RowEditor({ entry, confirmedTicker, suggestion, api, onTicker, onSugges
       </td>
       <td className="px-3 py-2 text-xs text-muted-foreground">{entry.currency}</td>
       <td className="px-3 py-2 min-w-[180px]">
-        <div className="relative">
+        <Popover open={open} onOpenChange={handleOpenChange}>
           <div className="flex items-center gap-1.5">
+            <PopoverTrigger
+              type="button"
+              aria-label={`Ticker for ${entry.isin}`}
+              className="flex-1 min-w-0 rounded border bg-background px-2 py-1 text-left text-xs font-mono focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              {inputVal || <span className="text-muted-foreground">Search ticker…</span>}
+            </PopoverTrigger>
+            {searching && <Spinner />}
+          </div>
+          <PopoverContent
+            align="start"
+            collisionPadding={8}
+            className="overflow-y-auto p-0"
+            style={{
+              width: 'min(20rem, calc(100vw - 1rem))',
+              maxHeight: 'min(calc(100vh - 1rem), var(--radix-popover-content-available-height, var(--available-height, 100vh)))',
+            }}
+          >
             <input
-              className="flex-1 min-w-0 rounded border bg-background px-2 py-1 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-ring"
+              autoFocus
+              aria-label={`Search ticker for ${entry.isin}`}
+              className="w-full rounded border bg-background px-2 py-1 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-ring"
               value={inputVal}
               placeholder="Search ticker…"
               onChange={e => handleChange(e.target.value)}
-              onFocus={handleFocus}
-              onBlur={handleBlur}
               spellCheck={false}
             />
-            {searching && <Spinner />}
-          </div>
-
-          {open && results.length > 0 && (
-            <div className="absolute z-50 left-0 top-full mt-1 w-80 rounded-lg border border-border bg-background shadow-lg overflow-hidden">
-              {results.map(r => (
-                <button
-                  key={r.symbol}
-                  className="w-full text-left px-3 py-2 text-xs hover:bg-muted/60 flex items-center gap-2"
-                  onMouseDown={e => e.preventDefault()}
-                  onClick={() => handleSelect(r)}
-                >
-                  <span className="font-mono font-semibold w-20 shrink-0 truncate">{r.symbol}</span>
-                  <span className="text-muted-foreground flex-1 truncate">{r.shortName || r.longName}</span>
-                  <span className="text-muted-foreground shrink-0 ml-1">{r.currency ?? r.exchange}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+            {results.length > 0 && (
+              <div>
+                {results.map(r => (
+                  <button
+                    key={r.symbol}
+                    type="button"
+                    className="w-full text-left px-3 py-2 text-xs hover:bg-muted/60 flex items-center gap-2"
+                    onClick={() => handleSelect(r)}
+                  >
+                    <span className="font-mono font-semibold w-20 shrink-0 truncate">{r.symbol}</span>
+                    <span className="text-muted-foreground flex-1 truncate">{r.shortName || r.longName}</span>
+                    <span className="text-muted-foreground shrink-0 ml-1">{r.currency ?? r.exchange}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
       </td>
       <td className="px-3 py-2">
         {isMapped ? (
