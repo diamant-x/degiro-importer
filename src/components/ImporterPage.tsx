@@ -269,7 +269,7 @@ export default function ImporterPage({ api }: Props) {
                   <AlertTitle>Time zones</AlertTitle>
                   <AlertDescription className="text-muted-foreground">
                     DeGiro timestamps carry no time zone, so activity times are always read as{' '}
-                    <strong className="text-foreground">Europe/Amsterdam</strong> local time
+                    <strong className="text-foreground">Europe/Madrid</strong> local time
                     (CET / CEST).
                   </AlertDescription>
                 </Alert>
@@ -443,7 +443,7 @@ export default function ImporterPage({ api }: Props) {
 
 // Shown as selectable text: the addon sandbox (allow-scripts only) can't open
 // external links.
-const REPO_URL = 'https://github.com/shuisman/degiro-importer';
+const REPO_URL = 'https://github.com/diamant-x/degiro-importer';
 
 const IMPORT_STEPS: [string, string][] = [
   ['Upload', 'Select your Transactions and Account statement CSVs. They are parsed inside Wealthfolio.'],
