@@ -5,9 +5,9 @@
   "sdkVersion": "3.9.0",
   "minWealthfolioVersion": "3.6.2",
   "description": "Import Dutch, Spanish, and English DeGiro account statements, including trades, income, fees, and taxes.",
-  "author": "shuisman",
+  "author": "diamant-x",
   "main": "addon.js",
-  "repository": "https://github.com/shuisman/degiro-importer",
+  "repository": "https://github.com/diamant-x/degiro-importer",
   "license": "MIT",
   "keywords": ["wealthfolio", "degiro", "importer", "broker", "csv"],
   "contributes": {

@@ -18,7 +18,7 @@ history and Account statement CSV exports into Wealthfolio activities.
 - Skips noise: cash sweeps, money market fund ticks, ISIN renames
 - **Symbol mapping step**: auto-searches each ISIN via your configured market
   data provider and asks you to confirm the ticker before importing
-- Timestamps interpreted as **Europe/Amsterdam** time (CET / CEST)
+- Timestamps interpreted as **Europe/Madrid** time (CET / CEST)
 - Saves ticker mappings per account so repeat imports skip the confirmation step
 
 ---
@@ -109,3 +109,10 @@ Bug reports and pull requests are welcome. Please:
 ## License
 
 [MIT](LICENSE)
+
+## Acknowledgements
+
+This project is a derived work of
+[shuisman/degiro-importer](https://github.com/shuisman/degiro-importer), also
+released under the MIT licence. The original copyright notice is preserved in
+[LICENSE](LICENSE). Behaviour and scope have since diverged from upstream.

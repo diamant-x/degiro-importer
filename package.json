@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "type": "module",
   "description": "DeGiro account statement importer for Wealthfolio",
-  "author": "shuisman",
+  "author": "diamant-x",
   "license": "MIT",
   "keywords": [
     "wealthfolio",
@@ -14,9 +14,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/shuisman/degiro-importer.git"
+    "url": "https://github.com/diamant-x/degiro-importer.git"
   },
-  "homepage": "https://github.com/shuisman/degiro-importer#readme",
+  "homepage": "https://github.com/diamant-x/degiro-importer#readme",
   "scripts": {
     "dev": "vite build --watch",
     "test": "node --import tsx --test tests/*.test.ts",

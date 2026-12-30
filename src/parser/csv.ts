@@ -214,16 +214,16 @@ export function parseCsv(content: string): DeGiroRow[] {
   return rows;
 }
 
-/** Convert "DD-MM-YYYY" + "HH:MM" to an ISO 8601 datetime string in Europe/Amsterdam time. */
+/** Convert "DD-MM-YYYY" + "HH:MM" to an ISO 8601 datetime string in Europe/Madrid time. */
 export function toIsoDate(ddmmyyyy: string, time: string): string {
   const [d, m, y] = ddmmyyyy.split('-');
   const datePart = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
 
   // Determine CET (+01:00) vs CEST (+02:00) for this date by checking what
-  // hour noon-UTC maps to in Amsterdam — avoids hardcoding DST rules.
+  // hour noon-UTC maps to in Madrid — avoids hardcoding DST rules.
   const noonUtc = new Date(`${datePart}T12:00:00Z`);
   const parts = new Intl.DateTimeFormat('en', {
-    timeZone: 'Europe/Amsterdam',
+    timeZone: 'Europe/Madrid',
     hour: '2-digit',
     hourCycle: 'h23',
   }).formatToParts(noonUtc);

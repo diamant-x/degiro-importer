@@ -114,7 +114,7 @@ Datum | Tijd | Valutadatum | Product | ISIN | Omschrijving | FX
 ```
 
 - Numbers: European locale — `.` thousands separator, `,` decimal.
-- Dates: `DD-MM-YYYY`. Times: `HH:MM` (no timezone — always Europe/Amsterdam).
+- Dates: `DD-MM-YYYY`. Times: `HH:MM` (no timezone — always Europe/Madrid).
 - Trades come in groups by Order Id (partial fills + fee row share the same id).
 - French FTT (`Transactiebelasting`) is sometimes reversed same-day — only
   import negative amounts.
